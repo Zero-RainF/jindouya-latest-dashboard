@@ -1,0 +1,639 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>🧃 金豆芽金银花柚子汁 · 评论数据分析看板</title>
+<script src="echarts.min.js"></script>
+<script src="echarts-wordcloud.min.js"></script>
+<style>
+  :root {
+    --primary: #6d5ef7;
+    --primary2: #8b5cf6;
+    --purple: #a855f7;
+    --blue: #3b82f6;
+    --green: #22c55e;
+    --green-bg: #ecfdf5;
+    --amber: #f59e0b;
+    --amber-bg: #fffbeb;
+    --red: #ef4444;
+    --red-bg: #fef2f2;
+    --gray: #94a3b8;
+    --gray-bg: #f1f5f9;
+    --text: #1e293b;
+    --text-sub: #64748b;
+    --border: #e2e8f0;
+    --card: #ffffff;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: "Microsoft YaHei", "PingFang SC", "Segoe UI", sans-serif;
+    background: linear-gradient(160deg, #f6f7ff 0%, #f3f0ff 45%, #f8f5ff 100%);
+    color: var(--text); min-height: 100vh;
+  }
+  .header {
+    background: linear-gradient(120deg, #4338ca 0%, #6d5ef7 40%, #8b5cf6 70%, #a855f7 100%);
+    color: #fff; padding: 26px 36px; display: flex; justify-content: space-between;
+    align-items: center; flex-wrap: wrap; gap: 12px;
+    box-shadow: 0 4px 24px rgba(109, 94, 247, .35);
+  }
+  .header h1 { font-size: 24px; font-weight: 700; letter-spacing: .5px; text-shadow: 0 1px 4px rgba(0,0,0,.15); }
+  .header .sub { font-size: 13px; opacity: .9; margin-top: 5px; }
+  .header .badge {
+    background: rgba(255,255,255,.18); border: 1px solid rgba(255,255,255,.35);
+    border-radius: 20px; padding: 7px 18px; font-size: 13px; backdrop-filter: blur(4px);
+  }
+  .tabs {
+    display: flex; gap: 6px; padding: 0 32px; position: sticky; top: 0; z-index: 50;
+    background: rgba(255,255,255,.85); backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--border);
+  }
+  .tab {
+    padding: 15px 20px; font-size: 14.5px; cursor: pointer; color: var(--text-sub);
+    border-bottom: 3px solid transparent; user-select: none; transition: color .2s;
+  }
+  .tab:hover { color: var(--primary); }
+  .tab.active { color: var(--primary); border-bottom-color: var(--primary); font-weight: 600; }
+  .page { display: none; padding: 26px 36px 40px; max-width: 1440px; margin: 0 auto; }
+  .page.active { display: block; animation: fadeIn .35s ease; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  .kpi-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 14px; margin-bottom: 20px; }
+  .kpi-card {
+    background: var(--card); border-radius: 14px; padding: 16px 18px;
+    box-shadow: 0 2px 10px rgba(109,94,247,.08); border: 1px solid var(--border);
+    border-top: 3px solid var(--primary); position: relative; overflow: hidden;
+  }
+  .kpi-card::after {
+    content: ""; position: absolute; right: -20px; top: -20px; width: 70px; height: 70px;
+    border-radius: 50%; background: linear-gradient(135deg, rgba(109,94,247,.12), rgba(168,85,247,.06));
+  }
+  .kpi-card .label { font-size: 12.5px; color: var(--text-sub); margin-bottom: 7px; }
+  .kpi-card .value { font-size: 28px; font-weight: 700; background: linear-gradient(120deg, var(--primary), var(--purple)); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
+  .kpi-card .value small { font-size: 13px; font-weight: 400; }
+  .kpi-card .hint { font-size: 11.5px; color: var(--text-sub); margin-top: 5px; }
+  .kpi-card.good { border-top-color: var(--green); }
+  .kpi-card.good .value { background: linear-gradient(120deg, #16a34a, #22c55e); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
+  .kpi-card.warn { border-top-color: var(--amber); }
+  .kpi-card.warn .value { background: linear-gradient(120deg, #d97706, #f59e0b); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
+  .kpi-card.bad { border-top-color: var(--red); }
+  .kpi-card.bad .value { background: linear-gradient(120deg, #dc2626, #ef4444); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
+  .grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; margin-bottom: 16px; }
+  .card {
+    background: var(--card); border-radius: 14px; padding: 18px 20px;
+    box-shadow: 0 2px 10px rgba(109,94,247,.07); border: 1px solid var(--border);
+  }
+  .card h3 { font-size: 15px; font-weight: 600; margin-bottom: 14px; display: flex; align-items: center; gap: 8px; }
+  .card h3::before { content: ""; width: 4px; height: 16px; border-radius: 2px; display: inline-block;
+    background: linear-gradient(180deg, var(--primary), var(--purple)); }
+  .chart { width: 100%; height: 310px; }
+  .chart.tall { height: 360px; }
+  .chart.short { height: 250px; }
+  .insight-box {
+    background: linear-gradient(120deg, #eef2ff, #f5f3ff); border-left: 4px solid var(--primary);
+    border-radius: 10px; padding: 15px 20px; margin-bottom: 16px; font-size: 13.5px; line-height: 2;
+  }
+  .insight-box strong { color: var(--primary); }
+  .table-wrap { overflow-x: auto; }
+  table.ov-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .ov-table th, .ov-table td { padding: 9px 11px; text-align: left; border-bottom: 1px solid var(--border); vertical-align: top; }
+  .ov-table th { background: linear-gradient(120deg, #f5f3ff, #eef2ff); color: #4338ca; font-weight: 600; white-space: nowrap; }
+  .ov-table td.sample { color: var(--text-sub); font-size: 12px; line-height: 1.6; max-width: 320px; }
+  .ov-table tr:hover td { background: #faf9ff; }
+  .badge { display: inline-block; padding: 2px 10px; border-radius: 12px; font-size: 12px; font-weight: 600; }
+  .badge.good { background: var(--green-bg); color: #16a34a; }
+  .badge.mid { background: var(--amber-bg); color: #d97706; }
+  .badge.bad { background: var(--red-bg); color: #dc2626; }
+  .badge.info { background: #eef2ff; color: var(--primary); }
+  .badge.gray { background: var(--gray-bg); color: var(--gray); }
+  .review-list { display: flex; flex-direction: column; gap: 9px; max-height: 320px; overflow-y: auto; padding-right: 4px; }
+  .review-item { border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; font-size: 13px; line-height: 1.7; background: #faf9ff; }
+  .review-item .meta { font-size: 12px; color: var(--text-sub); margin-bottom: 4px; }
+  .footer { text-align: center; color: var(--text-sub); font-size: 12px; padding: 22px; }
+  @media (max-width: 1000px) { .grid2, .grid3 { grid-template-columns: 1fr; } .page { padding: 16px; } .tabs { padding: 0 12px; overflow-x: auto; } }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div>
+    <h1>🧃 金豆芽金银花柚子汁 · 评论数据分析看板</h1>
+    <div class="sub"><a href="https://detail.tmall.com/item.htm?id=795325331889" target="_blank" style="color:#fff;text-decoration:underline;opacity:.95">🔗 商品链接：detail.tmall.com/item.htm?id=795325331889</a></div>
+  </div>
+</div>
+
+<div class="tabs">
+  <div class="tab active" onclick="switchPage('overview', this)">📊 总览</div>
+  <div class="tab" onclick="switchPage('sentiment', this)">💬 情感分析</div>
+  <div class="tab" onclick="switchPage('sku', this)">📦 商品维度</div>
+  <div class="tab" onclick="switchPage('time', this)">🕐 时间维度</div>
+  <div class="tab" onclick="switchPage('portrait', this)">👤 用户画像</div>
+</div>
+
+<!-- ================= 页1 总览 ================= -->
+<div class="page active" id="page-overview">
+  <div class="kpi-row">
+    <div class="kpi-card"><div class="label">总评论数</div><div class="value" id="kpi-total">-</div><div class="hint">2026-04 ~ 2026-12</div></div>
+    <div class="kpi-card good"><div class="label">真实好评率</div><div class="value" id="kpi-good-rate">-<small>%</small></div><div class="hint">仅统计真实内容评论</div></div>
+    <div class="kpi-card"><div class="label">平台模板好评</div><div class="value" id="kpi-tpl">-<small>条</small></div><div class="hint">占 <span id="kpi-tpl-rate">-</span>%，无文字内容</div></div>
+    <div class="kpi-card warn"><div class="label">中评</div><div class="value" id="kpi-mid">-<small>条</small></div><div class="hint">保留/待观察型意见</div></div>
+    <div class="kpi-card bad"><div class="label">差评</div><div class="value" id="kpi-bad">-<small>条</small></div><div class="hint">需重点关注</div></div>
+    <div class="kpi-card"><div class="label">复购信号</div><div class="value" id="kpi-rep">-<small>条</small></div><div class="hint">评论提到回购/复购/续购</div></div>
+  </div>
+
+  <div class="grid2">
+    <div class="card"><h3>情感结构分布（含模板好评对比）</h3><div id="ov-pie" class="chart" data-chart="ov-pie"></div></div>
+    <div class="card"><h3>月度评论量 &amp; 真实好评率走势（2026-04 ~ 2026-12）</h3><div id="ov-trend" class="chart tall" data-chart="ov-trend"></div></div>
+  </div>
+
+  <div class="grid2">
+    <div class="card"><h3>好评点 TOP（真实好评提到最多的方面）</h3><div id="ov-good-theme" class="chart" data-chart="ov-good-theme"></div></div>
+    <div class="card"><h3>差评归因 TOP（中差评"坏在哪"）</h3><div id="ov-bad-reason" class="chart" data-chart="ov-bad-reason"></div></div>
+  </div>
+
+  <div class="insight-box" id="ov-insights"></div>
+</div>
+
+<!-- ================= 页2 情感分析 ================= -->
+<div class="page" id="page-sentiment">
+  <div class="grid2">
+    <div class="card"><h3>真实好评词云（高频关键词）</h3><div id="sn-wc-good" class="chart" data-chart="sn-wc-good"></div></div>
+    <div class="card"><h3>中差评词云（问题关键词）</h3><div id="sn-wc-bad" class="chart" data-chart="sn-wc-bad"></div></div>
+  </div>
+  <div class="grid2">
+    <div class="card"><h3>好评点明细（好评里夸什么）</h3><div class="table-wrap" id="sn-good-table"></div></div>
+    <div class="card"><h3>差评点明细（中差评里骂什么）</h3><div class="table-wrap" id="sn-bad-table"></div></div>
+  </div>
+  <div class="card"><h3>矛盾点发现：一条评论里"某方面好、某方面坏"（共现）</h3>
+    <div id="sn-cooccur"></div>
+  </div>
+</div>
+
+<!-- ================= 页3 商品维度 ================= -->
+<div class="page" id="page-sku">
+  <div class="kpi-row">
+    <div class="kpi-card"><div class="label">规格种类（归一化）</div><div class="value" id="sku-k-spec">-</div></div>
+    <div class="kpi-card"><div class="label">最热规格</div><div class="value" id="sku-k-top">-</div></div>
+    <div class="kpi-card good"><div class="label">口碑最佳规格</div><div class="value" id="sku-k-best">-</div></div>
+    <div class="kpi-card bad"><div class="label">差评最集中规格</div><div class="value" id="sku-k-worst">-</div></div>
+  </div>
+  <div class="grid2">
+    <div class="card"><h3>SKU 规格评论量分布</h3><div id="sku-dist" class="chart" data-chart="sku-dist"></div></div>
+    <div class="card"><h3>SKU × 情感热力图</h3><div id="sku-heat" class="chart tall" data-chart="sku-heat"></div></div>
+  </div>
+  <div class="grid2">
+    <div class="card"><h3>各规格口碑排行（真实好评率 / 差评数）</h3><div class="table-wrap" id="sku-rate-table"></div></div>
+    <div class="card"><h3>SKU 卖点后缀曝光 TOP（引流词）</h3><div id="sku-promo" class="chart" data-chart="sku-promo"></div></div>
+  </div>
+</div>
+
+<!-- ================= 页4 时间维度 ================= -->
+<div class="page" id="page-time">
+  <div class="grid2">
+    <div class="card"><h3>月度评论构成堆叠（模板好评 / 真实好评 / 中评 / 差评）</h3><div id="tm-stack" class="chart tall" data-chart="tm-stack"></div></div>
+    <div class="card"><h3>月度真实好评率（%，虚线为区间平均）</h3><div id="tm-rate" class="chart tall" data-chart="tm-rate"></div></div>
+  </div>
+  <div class="grid2">
+    <div class="card"><h3>一周内评价分布（评价活跃日）</h3><div id="tm-weekday" class="chart" data-chart="tm-weekday"></div></div>
+    <div class="card"><h3>复购信号月度趋势</h3><div id="tm-rep" class="chart" data-chart="tm-rep"></div></div>
+  </div>
+  <div class="insight-box" id="tm-insights"></div>
+</div>
+
+<!-- ================= 页5 用户画像 ================= -->
+<div class="page" id="page-portrait">
+  <div class="grid3">
+    <div class="card"><h3>规格偏好画像（按购买规格）</h3><div id="pt-spec" class="chart short" data-chart="pt-spec"></div></div>
+    <div class="card"><h3>购买场景画像（文本关键词）</h3><div id="pt-scene" class="chart short" data-chart="pt-scene"></div></div>
+    <div class="card"><h3>关注点分群（用户最在意什么）</h3><div id="pt-focus" class="chart short" data-chart="pt-focus"></div></div>
+  </div>
+  <div class="grid2">
+    <div class="card"><h3>购买场景代表评论</h3><div id="pt-scene-samples"></div></div>
+    <div class="card"><h3>复购信号代表评论（口碑价值用户）</h3><div id="pt-rep-samples"></div></div>
+  </div>
+  <div class="insight-box" id="pt-insights"></div>
+</div>
+
+<div class="footer"></div>
+
+<script>
+const DATA = {"meta": {"source": "jindouya_reviews_5000.xlsx", "product": "金豆芽金银花柚子汁", "category": "food", "link": "detail.tmall.com/item.htm?id=795325331889", "link_url": "https://detail.tmall.com/item.htm?id=795325331889", "total": 5000, "valid": 125}, "kpi": {"total": 5000, "template": 4875, "template_rate": 97.5, "good": 85, "mid": 35, "bad": 5, "real_total": 125, "real_good_rate": 68.0, "overall_good_rate": 99.2, "real_rate": 68.0, "repurchase": 5, "avg_len": 12.6}, "sentiment_pie": [{"name": "真实好评", "value": 85}, {"name": "中评", "value": 35}, {"name": "差评", "value": 5}, {"name": "模板好评(无内容)", "value": 4875}], "good_themes": [{"theme": "口感好喝", "count": 34, "rate": 40.0, "samples": ["这盒金豆芽金银花柚子汁，宛如秋日里的一抹清甜诗意。包装精致便携，仿佛把整个秋天的温柔都装进了掌心。每一口都是自然的馈赠，清爽不腻，带着淡淡的果香与花香，在舌尖上轻盈起舞。", "无用完一瓶来追评，祛湿效果好，高效燃烧脂肪，复购意愿强，味道很好，产品效果好，使用无感，包装质量一般", "成分很天然。 香气挺自然的。 口感挺舒适的。"]}, {"theme": "孩子爱喝", "count": 17, "rate": 20.0, "samples": ["终于收到我需要的宝贝了，东西很好，价美物廉，谢谢掌柜的！说实在，这是我淘宝购物来让我最满意的一次购物。无论是掌柜的态度还是对物品，我都非常满意的。掌柜态度很专业热情，有问必答，回复也很快，我问了不少问题，他都不觉得烦，都会认真回答我，这点我", "小宝喜欢喝！哈哈哈哈哈哈哈哈哈哈哈哈哈哈哈哈哈哈哈", "包装孩子很喜欢，喜庆。孩子平时喝喝比碳酸饮料好"]}, {"theme": "物流发货", "count": 7, "rate": 8.2, "samples": ["终于收到我需要的宝贝了，东西很好，价美物廉，谢谢掌柜的！说实在，这是我淘宝购物来让我最满意的一次购物。无论是掌柜的态度还是对物品，我都非常满意的。掌柜态度很专业热情，有问必答，回复也很快，我问了不少问题，他都不觉得烦，都会认真回答我，这点我", "发货很快，已经收到货了，商品和描述的差不多，质量没问题，关键价格也合适，在这里买还是很放心的，好评~", "发货很快 不过淘宝没有会员积分可以兑东西的窗口"]}, {"theme": "价格实惠", "count": 7, "rate": 8.2, "samples": ["发货很快，已经收到货了，商品和描述的差不多，质量没问题，关键价格也合适，在这里买还是很放心的，好评~"]}, {"theme": "包装便携", "count": 6, "rate": 7.1, "samples": ["拆开包裹那一刻就被惊艳到了！实物比图片还好看，面料摸起来质感十足，细节处的也处理得非常精致，完全没有廉价感。使用后效果超棒，完全符合我的期待，这个价位能买到这么优质的商品，真的太值了！颜色搭配得恰到好处，鲜艳而不刺眼，简约又不失时尚感。造型", "这盒金豆芽金银花柚子汁，宛如秋日里的一抹清甜诗意。包装精致便携，仿佛把整个秋天的温柔都装进了掌心。每一口都是自然的馈赠，清爽不腻，带着淡淡的果香与花香，在舌尖上轻盈起舞。", "无用完一瓶来追评，祛湿效果好，高效燃烧脂肪，复购意愿强，味道很好，产品效果好，使用无感，包装质量一般"]}, {"theme": "成分健康", "count": 5, "rate": 5.9, "samples": ["这盒金豆芽金银花柚子汁，宛如秋日里的一抹清甜诗意。包装精致便携，仿佛把整个秋天的温柔都装进了掌心。每一口都是自然的馈赠，清爽不腻，带着淡淡的果香与花香，在舌尖上轻盈起舞。", "成分很天然。 香气挺自然的。 口感挺舒适的。"]}, {"theme": "复购回购", "count": 3, "rate": 3.5, "samples": ["无用完一瓶来追评，祛湿效果好，高效燃烧脂肪，复购意愿强，味道很好，产品效果好，使用无感，包装质量一般", "老用户了，大品牌放心，已经回购好几次了👍"]}, {"theme": "客服服务", "count": 2, "rate": 2.4, "samples": ["终于收到我需要的宝贝了，东西很好，价美物廉，谢谢掌柜的！说实在，这是我淘宝购物来让我最满意的一次购物。无论是掌柜的态度还是对物品，我都非常满意的。掌柜态度很专业热情，有问必答，回复也很快，我问了不少问题，他都不觉得烦，都会认真回答我，这点我", "买了，罗斯福质量特别好，厂家亲自上门安装，服务实在太好了，续航率99.9%，不会爆炸，用着舒适，穿着得体，入口即化，显瘦显白，可大可小，洗的时候不刺激，很宽松一点也不起球，洗的也特别干净[赞][赞][赞][赞][赞][赞]"]}, {"theme": "分量实惠", "count": 0, "rate": 0.0, "samples": []}, {"theme": "日期新鲜", "count": 0, "rate": 0.0, "samples": []}], "bad_reasons": [{"reason": "口感不佳", "count": 1, "rate": 20.0, "samples": []}], "cooccur": [], "monthly": [{"month": "2026-04", "count": 168, "good": 3, "mid": 1, "bad": 0, "template": 164, "real_rate": 75.0}, {"month": "2026-05", "count": 911, "good": 4, "mid": 5, "bad": 0, "template": 902, "real_rate": 44.4}, {"month": "2026-06", "count": 926, "good": 10, "mid": 6, "bad": 0, "template": 910, "real_rate": 62.5}, {"month": "2026-07", "count": 789, "good": 17, "mid": 10, "bad": 3, "template": 759, "real_rate": 56.7}, {"month": "2026-08", "count": 710, "good": 15, "mid": 4, "bad": 0, "template": 691, "real_rate": 78.9}, {"month": "2026-09", "count": 493, "good": 15, "mid": 3, "bad": 2, "template": 473, "real_rate": 75.0}, {"month": "2026-10", "count": 423, "good": 6, "mid": 2, "bad": 0, "template": 415, "real_rate": 75.0}, {"month": "2026-11", "count": 365, "good": 9, "mid": 1, "bad": 0, "template": 355, "real_rate": 90.0}, {"month": "2026-12", "count": 215, "good": 6, "mid": 3, "bad": 0, "template": 206, "real_rate": 66.7}], "weekday": [{"name": "周一", "value": 759}, {"name": "周二", "value": 701}, {"name": "周三", "value": 707}, {"name": "周四", "value": 742}, {"name": "周五", "value": 707}, {"name": "周六", "value": 687}, {"name": "周日", "value": 697}], "sku_dist": [{"name": "22袋装", "value": 1817}, {"name": "12袋装", "value": 1651}, {"name": "13袋装", "value": 415}, {"name": "44袋组合", "value": 335}, {"name": "22袋组合", "value": 310}, {"name": "13袋礼盒装", "value": 294}, {"name": "22袋礼盒装", "value": 164}, {"name": "13袋组合", "value": 13}, {"name": "其他规格", "value": 1}], "sku_heat": {"skus": ["22袋装", "12袋装", "13袋装", "44袋组合", "22袋组合", "其他规格(4类)"], "types": ["真实好评", "中评", "差评", "模板好评(无内容)"], "matrix": [[29, 12, 1, 1775], [28, 10, 1, 1612], [4, 0, 1, 410], [8, 2, 0, 325], [5, 5, 0, 300], [11, 6, 2, 453]]}, "sku_rate": [{"sku": "22袋装", "total": 1817, "real_rate": 69.0, "bad_n": 1}, {"sku": "12袋装", "total": 1651, "real_rate": 71.8, "bad_n": 1}, {"sku": "13袋装", "total": 415, "real_rate": 80.0, "bad_n": 1}, {"sku": "44袋组合", "total": 335, "real_rate": 80.0, "bad_n": 0}, {"sku": "22袋组合", "total": 310, "real_rate": 50.0, "bad_n": 0}], "promo": [{"name": "赠1袋", "value": 1651}, {"name": "春日限定包装", "value": 753}, {"name": "萌趣造型盖", "value": 259}, {"name": "热销囤货", "value": 255}, {"name": "囤货装", "value": 207}, {"name": "礼盒装", "value": 172}, {"name": "美猴王限定联名款", "value": 155}, {"name": "美猴王中秋限定礼盒", "value": 127}, {"name": "夏日限定包装", "value": 127}, {"name": "美猴王限定礼盒", "value": 125}], "repurchase": {"count": 5, "samples": ["无用完一瓶来追评，祛湿效果好，高效燃烧脂肪，复购意愿强，味道很好，产品效果好，使用无感，包装质量一般"], "trend": [{"month": "2026-04", "count": 0}, {"month": "2026-05", "count": 1}, {"month": "2026-06", "count": 2}, {"month": "2026-07", "count": 1}, {"month": "2026-08", "count": 0}, {"month": "2026-09", "count": 1}, {"month": "2026-10", "count": 0}, {"month": "2026-11", "count": 0}, {"month": "2026-12", "count": 0}]}, "portrait": {"scene": [{"name": "给孩子喝", "count": 15, "samples": ["终于收到我需要的宝贝了，东西很好，价美物廉，谢谢掌柜的！说实在，这是我淘宝购物来让我最满意的一次购物。无论是掌柜的态度还是对物品，我都非常满意的。掌柜态度很专业热情，有问必答，回复也很快，我问了不少问题，他都不觉得烦，都会认真回答我，这点我"]}, {"name": "自己日常喝", "count": 2, "samples": ["拆开包裹那一刻就被惊艳到了！实物比图片还好看，面料摸起来质感十足，细节处的也处理得非常精致，完全没有廉价感。使用后效果超棒，完全符合我的期待，这个价位能买到这么优质的商品，真的太值了！颜色搭配得恰到好处，鲜艳而不刺眼，简约又不失时尚感。造型"]}, {"name": "夏天消暑", "count": 1, "samples": []}], "focus": [{"name": "口感味道型", "count": 35, "rate": 28.0}, {"name": "价格实惠型", "count": 7, "rate": 5.6}, {"name": "包装便携型", "count": 6, "rate": 4.8}, {"name": "物流服务型", "count": 6, "rate": 4.8}, {"name": "健康成分型", "count": 5, "rate": 4.0}], "spec_type": [{"name": "尝鲜型(1瓶装)", "value": 0}, {"name": "标准型(2瓶装)", "value": 0}, {"name": "深度装(3瓶装及以上)", "value": 0}, {"name": "套装组合", "value": 5000}]}, "wordcloud": {"good": [{"name": "好喝", "value": 26}, {"name": "不错", "value": 15}, {"name": "孩子", "value": 8}, {"name": "包装", "value": 6}, {"name": "味道", "value": 5}, {"name": "爱喝", "value": 5}, {"name": "满意", "value": 5}, {"name": "推荐", "value": 4}, {"name": "物流", "value": 3}, {"name": "甜", "value": 3}, {"name": "实惠", "value": 2}, {"name": "回购", "value": 2}, {"name": "便宜", "value": 2}, {"name": "口感", "value": 1}, {"name": "清爽", "value": 1}, {"name": "性价比", "value": 1}, {"name": "金银花", "value": 1}, {"name": "柚子", "value": 1}, {"name": "天然", "value": 1}, {"name": "酸甜", "value": 1}], "bad": [{"name": "太甜", "value": 1}]}, "len_dist": [{"name": "1-10字", "value": 78}, {"name": "11-20字", "value": 31}, {"name": "21-40字", "value": 10}, {"name": "40字以上", "value": 6}], "samples": {"good": ["拆开包裹那一刻就被惊艳到了！实物比图片还好看，面料摸起来质感十足，细节处的也处理得非常精致，完全没有廉价感。使用后效果超棒，完全符合我的期待，这个价位能买到这么优质的商品，真的太值了！颜色搭配得恰到好处，鲜艳而不刺眼，简约又不失时尚感。造型", "终于收到我需要的宝贝了，东西很好，价美物廉，谢谢掌柜的！说实在，这是我淘宝购物来让我最满意的一次购物。无论是掌柜的态度还是对物品，我都非常满意的。掌柜态度很专业热情，有问必答，回复也很快，我问了不少问题，他都不觉得烦，都会认真回答我，这点我", "买了，罗斯福质量特别好，厂家亲自上门安装，服务实在太好了，续航率99.9%，不会爆炸，用着舒适，穿着得体，入口即化，显瘦显白，可大可小，洗的时候不刺激，很宽松一点也不起球，洗的也特别干净[赞][赞][赞][赞][赞][赞]", "这盒金豆芽金银花柚子汁，宛如秋日里的一抹清甜诗意。包装精致便携，仿佛把整个秋天的温柔都装进了掌心。每一口都是自然的馈赠，清爽不腻，带着淡淡的果香与花香，在舌尖上轻盈起舞。", "无用完一瓶来追评，祛湿效果好，高效燃烧脂肪，复购意愿强，味道很好，产品效果好，使用无感，包装质量一般", "发货很快，已经收到货了，商品和描述的差不多，质量没问题，关键价格也合适，在这里买还是很放心的，好评~"], "mid": ["我觉着跟线下买的味道有差异 这个味道淡 我从麦德龙买的味道比这个好", "官方很久很尴尬慧慧个给菲菲刚刚发个给菲菲", "沟通起来感觉就是你爱买不买爱要不要的意思", "已经收到了，，，，看看怎样先，，，，", "聚聚聚聚咕咕咕咕咕回复骨干不会不够", "物流挺快物流挺快物流挺快…………"], "bad": ["口臭消散快，产品效果好，高效燃烧脂肪，山楂茯苓颗粒，包装质量一般，确实好", "差评差评差评差评差评差评差评差评", "差评差评差评差差差差差差评。", "我感觉补血效果一般，有点慢"]}};
+const COLOR = { good: '#22c55e', mid: '#f59e0b', bad: '#ef4444', template: '#cbd5e1', primary: '#6d5ef7', purple: '#a855f7' };
+const charts = {};
+const rendered = {};
+
+/* ---------- 工具 ---------- */
+function $(id) { return document.getElementById(id); }
+function renderChart(id, option) {
+  if (!rendered[id]) { charts[id] = echarts.init($(id)); rendered[id] = true; }
+  charts[id].setOption(option);
+}
+function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+function trunc(s, n) { s = String(s || ''); return s.length > n ? s.slice(0, n) + '…' : s; }
+
+/* ---------- Tab 切换：首次显示才渲染，之后 resize ---------- */
+function switchPage(name, el) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  el.classList.add('active');
+  $('page-' + name).classList.add('active');
+  const page = $('page-' + name);
+  page.querySelectorAll('[data-chart]').forEach(c => renderChart(c.id, OPTIONS[c.id]()));
+  // 只 resize 当前页可见图表（隐藏页容器宽度为0，resize 会把 canvas 压扁成 125px，切勿全局 resize）
+  page.querySelectorAll('[data-chart]').forEach(c => charts[c.id] && charts[c.id].resize());
+}
+
+/* ---------- 各图表配置 ---------- */
+const OPTIONS = {};
+
+/* ============ 页1 总览 ============ */
+OPTIONS['ov-pie'] = function () {
+  const pie = DATA.sentiment_pie;
+  return {
+    color: [COLOR.good, COLOR.mid, COLOR.bad, COLOR.template],
+    tooltip: { trigger: 'item', formatter: p => p.name + '：' + p.value + ' 条（' + p.percent + '%）' },
+    legend: { bottom: 0, textStyle: { fontSize: 12 } },
+    series: [{
+      type: 'pie', radius: ['42%', '68%'], center: ['50%', '44%'],
+      itemStyle: { borderRadius: 6, borderColor: '#fff', borderWidth: 2 },
+      label: { formatter: '{b}\n{d}%', fontSize: 11 },
+      data: pie
+    }]
+  };
+};
+OPTIONS['ov-trend'] = function () {
+  const m = DATA.monthly;
+  const months = m.map(x => x.month.slice(0, 7));
+  return {
+    color: [COLOR.primary, COLOR.purple],
+    tooltip: { trigger: 'axis' },
+    legend: { top: 0, data: ['评论数', '真实好评率'] },
+    grid: { left: 50, right: 50, top: 36, bottom: 28 },
+    xAxis: { type: 'category', data: months, axisLabel: { fontSize: 10, interval: 2 } },
+    yAxis: [
+      { type: 'value', name: '条数', axisLabel: { fontSize: 10 } },
+      { type: 'value', name: '好评率%', min: 80, max: 102, axisLabel: { fontSize: 10 }, splitLine: { show: false } }
+    ],
+    series: [
+      { name: '评论数', type: 'bar', data: m.map(x => x.count), barWidth: '55%',
+        itemStyle: { borderRadius: [4, 4, 0, 0], color: { type: 'linear', x: 0, y: 0, x2: 0, y2: 1,
+          colorStops: [{ offset: 0, color: '#8b5cf6' }, { offset: 1, color: '#c4b5fd' }] } } },
+      { name: '真实好评率', type: 'line', yAxisIndex: 1, data: m.map(x => x.real_rate),
+        smooth: true, symbolSize: 5, lineStyle: { width: 2.5 },
+        areaStyle: { color: { type: 'linear', x: 0, y: 0, x2: 0, y2: 1,
+          colorStops: [{ offset: 0, color: 'rgba(109,94,247,.25)' }, { offset: 1, color: 'rgba(109,94,247,.02)' }] } } }
+    ]
+  };
+};
+OPTIONS['ov-good-theme'] = function () {
+  const t = DATA.good_themes.slice(0, 8).slice().reverse();
+  return {
+    tooltip: { trigger: 'axis', formatter: p => p[0].name + '：' + p[0].value + ' 条' },
+    grid: { left: 70, right: 30, top: 10, bottom: 24 },
+    xAxis: { type: 'value', axisLabel: { fontSize: 10 } },
+    yAxis: { type: 'category', data: t.map(x => x.theme), axisLabel: { fontSize: 12 } },
+    series: [{
+      type: 'bar', data: t.map(x => x.count), barWidth: '58%',
+      label: { show: true, position: 'right', fontSize: 11 },
+      itemStyle: { borderRadius: [0, 6, 6, 0], color: { type: 'linear', x: 0, y: 0, x2: 1, y2: 0,
+        colorStops: [{ offset: 0, color: '#6d5ef7' }, { offset: 1, color: '#a855f7' }] } }
+    }]
+  };
+};
+OPTIONS['ov-bad-reason'] = function () {
+  const t = (DATA.bad_reasons || []).filter(x => x.count > 0).slice(0, 7).slice().reverse();
+  // 无差评商品：不要画空坐标轴，直接给结论（天猫新品尝见）
+  if (!t.length) {
+    return { title: { text: '本期无差评 ✅', subtext: '共 ' + DATA.kpi.mid + ' 条中评、0 条差评', left: 'center', top: '40%',
+      textStyle: { fontSize: 17, color: '#10b981', fontWeight: 600 },
+      subtextStyle: { fontSize: 12, color: '#94a3b8' } } };
+  }
+  return {
+    tooltip: { trigger: 'axis', formatter: p => p[0].name + '：' + p[0].value + ' 条' },
+    grid: { left: 70, right: 30, top: 10, bottom: 24 },
+    xAxis: { type: 'value', axisLabel: { fontSize: 10 } },
+    yAxis: { type: 'category', data: t.map(x => x.reason), axisLabel: { fontSize: 12 } },
+    series: [{
+      type: 'bar', data: t.map(x => x.count), barWidth: '58%',
+      label: { show: true, position: 'right', fontSize: 11 },
+      itemStyle: { borderRadius: [0, 6, 6, 0], color: { type: 'linear', x: 0, y: 0, x2: 1, y2: 0,
+        colorStops: [{ offset: 0, color: '#f59e0b' }, { offset: 1, color: '#ef4444' }] } }
+    }]
+  };
+};
+
+/* ============ 页2 情感分析 ============ */
+OPTIONS['sn-wc-good'] = function () {
+  return {
+    tooltip: { formatter: p => p.name + '：' + p.value + ' 次' },
+    series: [{
+      type: 'wordCloud', shape: 'circle', width: '96%', height: '92%',
+      sizeRange: [14, 64], rotationRange: [0, 0], gridSize: 6,
+      drawOutOfBound: false, textStyle: { fontWeight: 600 },
+      emphasis: { textStyle: { color: '#6d5ef7' } },
+      data: DATA.wordcloud.good
+    }]
+  };
+};
+OPTIONS['sn-wc-bad'] = function () {
+  if (!DATA.wordcloud.bad || !DATA.wordcloud.bad.length) {
+    return { title: { text: '无中差评内容 ✅', left: 'center', top: '45%',
+      textStyle: { fontSize: 15, color: '#10b981', fontWeight: 600 } } };
+  }
+  return {
+    tooltip: { formatter: p => p.name + '：' + p.value + ' 次' },
+    series: [{
+      type: 'wordCloud', shape: 'circle', width: '96%', height: '92%',
+      sizeRange: [14, 56], rotationRange: [0, 0], gridSize: 6,
+      drawOutOfBound: false, textStyle: { fontWeight: 600, color: '#ef4444' },
+      emphasis: { textStyle: { color: '#7f1d1d' } },
+      data: DATA.wordcloud.bad
+    }]
+  };
+};
+
+/* ============ 页3 商品维度 ============ */
+OPTIONS['sku-dist'] = function () {
+  const d = DATA.sku_dist;
+  return {
+    tooltip: { trigger: 'axis', formatter: p => p[0].name + '：' + p[0].value + ' 条' },
+    grid: { left: 60, right: 30, top: 10, bottom: 24 },
+    xAxis: { type: 'category', data: d.map(x => x.name), axisLabel: { fontSize: 12 } },
+    yAxis: { type: 'value', axisLabel: { fontSize: 10 } },
+    series: [{
+      type: 'bar', data: d.map(x => x.value), barWidth: '50%',
+      label: { show: true, position: 'top', fontSize: 11 },
+      itemStyle: { borderRadius: [6, 6, 0, 0], color: { type: 'linear', x: 0, y: 0, x2: 0, y2: 1,
+        colorStops: [{ offset: 0, color: '#6d5ef7' }, { offset: 1, color: '#a78bfa' }] } }
+    }]
+  };
+};
+OPTIONS['sku-heat'] = function () {
+  const h = DATA.sku_heat;
+  const maxV = Math.max(...h.matrix.flat());
+  return {
+    tooltip: { formatter: p => h.skus[p.value[0]] + ' × ' + h.types[p.value[1]] + '：' + p.value[2] + ' 条' },
+    grid: { left: 90, right: 30, top: 30, bottom: 50 },
+    xAxis: { type: 'category', data: h.skus, splitArea: { show: true }, axisLabel: { fontSize: 12 } },
+    yAxis: { type: 'category', data: h.types, splitArea: { show: true }, axisLabel: { fontSize: 12 } },
+    visualMap: {
+      min: 0, max: maxV, calculable: false, orient: 'horizontal', left: 'center', bottom: 4,
+      inRange: { color: ['#ede9fe', '#a78bfa', '#6d5ef7', '#4338ca'] }, textStyle: { fontSize: 10 }
+    },
+    series: [{
+      type: 'heatmap', data: h.matrix.flatMap((row, i) => row.map((v, j) => [i, j, v])),
+      label: { show: true, fontSize: 10 }, itemStyle: { borderColor: '#fff', borderWidth: 2, borderRadius: 4 },
+      emphasis: { itemStyle: { shadowBlur: 8, shadowColor: 'rgba(0,0,0,.2)' } }
+    }]
+  };
+};
+OPTIONS['sku-promo'] = function () {
+  const d = DATA.promo.slice(0, 8).slice().reverse();
+  return {
+    tooltip: { trigger: 'axis', formatter: p => p[0].name + '：' + p[0].value + ' 条' },
+    grid: { left: 90, right: 30, top: 10, bottom: 24 },
+    xAxis: { type: 'value', axisLabel: { fontSize: 10 } },
+    yAxis: { type: 'category', data: d.map(x => x.name), axisLabel: { fontSize: 11 } },
+    series: [{
+      type: 'bar', data: d.map(x => x.value), barWidth: '58%',
+      label: { show: true, position: 'right', fontSize: 11 },
+      itemStyle: { borderRadius: [0, 6, 6, 0], color: { type: 'linear', x: 0, y: 0, x2: 1, y2: 0,
+        colorStops: [{ offset: 0, color: '#8b5cf6' }, { offset: 1, color: '#38bdf8' }] } }
+    }]
+  };
+};
+
+/* ============ 页4 时间维度 ============ */
+OPTIONS['tm-stack'] = function () {
+  const m = DATA.monthly;
+  const months = m.map(x => x.month.slice(0, 7));
+  return {
+    color: [COLOR.template, COLOR.good, COLOR.mid, COLOR.bad],
+    tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
+    legend: { top: 0, data: ['模板好评', '真实好评', '中评', '差评'] },
+    grid: { left: 50, right: 20, top: 36, bottom: 28 },
+    xAxis: { type: 'category', data: months, axisLabel: { fontSize: 10, interval: 2 } },
+    yAxis: { type: 'value', axisLabel: { fontSize: 10 } },
+    series: [
+      { name: '模板好评', type: 'bar', stack: 't', data: m.map(x => x.template), itemStyle: { color: '#cbd5e1' } },
+      { name: '真实好评', type: 'bar', stack: 't', data: m.map(x => x.good), itemStyle: { color: '#22c55e' } },
+      { name: '中评', type: 'bar', stack: 't', data: m.map(x => x.mid), itemStyle: { color: '#f59e0b' } },
+      { name: '差评', type: 'bar', stack: 't', data: m.map(x => x.bad), itemStyle: { color: '#ef4444' } }
+    ]
+  };
+};
+OPTIONS['tm-rate'] = function () {
+  const m = DATA.monthly;
+  const months = m.map(x => x.month.slice(0, 7));
+  const rates = m.map(x => x.real_rate);
+  const avg = rates.filter(r => r != null).reduce((a, b) => a + b, 0) / rates.filter(r => r != null).length;
+  return {
+    tooltip: { trigger: 'axis', formatter: p => p[0].name + '<br/>真实好评率：' + (p[0].value ?? '-') + '%' },
+    grid: { left: 50, right: 20, top: 30, bottom: 28 },
+    xAxis: { type: 'category', data: months, axisLabel: { fontSize: 10, interval: 2 } },
+    yAxis: { type: 'value', min: 85, max: 102, axisLabel: { fontSize: 10, formatter: '{value}%' } },
+    series: [{
+      type: 'line', data: rates, smooth: true, symbolSize: 6,
+      lineStyle: { width: 2.5, color: '#6d5ef7' }, itemStyle: { color: '#6d5ef7' },
+      areaStyle: { color: { type: 'linear', x: 0, y: 0, x2: 0, y2: 1,
+        colorStops: [{ offset: 0, color: 'rgba(109,94,247,.3)' }, { offset: 1, color: 'rgba(109,94,247,.03)' }] } },
+      markLine: { data: [{ yAxis: avg, name: '两年平均' }], lineStyle: { color: '#a855f7', type: 'dashed' },
+        label: { formatter: '平均 ' + avg.toFixed(1) + '%', fontSize: 10 } }
+    }]
+  };
+};
+OPTIONS['tm-weekday'] = function () {
+  const d = DATA.weekday;
+  return {
+    tooltip: { trigger: 'axis', formatter: p => p[0].name + '：' + p[0].value + ' 条' },
+    grid: { left: 45, right: 20, top: 30, bottom: 24 },
+    xAxis: { type: 'category', data: d.map(x => x.name), axisLabel: { fontSize: 12 } },
+    yAxis: { type: 'value', axisLabel: { fontSize: 10 } },
+    series: [{
+      type: 'bar', data: d.map(x => x.value), barWidth: '50%',
+      itemStyle: { borderRadius: [6, 6, 0, 0], color: { type: 'linear', x: 0, y: 0, x2: 0, y2: 1,
+        colorStops: [{ offset: 0, color: '#8b5cf6' }, { offset: 1, color: '#c4b5fd' }] } }
+    }]
+  };
+};
+OPTIONS['tm-rep'] = function () {
+  const m = DATA.repurchase.trend;
+  const months = m.map(x => x.month.slice(0, 7));
+  return {
+    tooltip: { trigger: 'axis', formatter: p => p[0].name + '：' + p[0].value + ' 条' },
+    grid: { left: 45, right: 20, top: 30, bottom: 28 },
+    xAxis: { type: 'category', data: months, axisLabel: { fontSize: 10, interval: 2 } },
+    yAxis: { type: 'value', axisLabel: { fontSize: 10 } },
+    series: [{
+      type: 'bar', data: m.map(x => x.count), barWidth: '55%',
+      itemStyle: { borderRadius: [6, 6, 0, 0], color: { type: 'linear', x: 0, y: 0, x2: 0, y2: 1,
+        colorStops: [{ offset: 0, color: '#6d5ef7' }, { offset: 1, color: '#a78bfa' }] } }
+    }]
+  };
+};
+
+/* ============ 页5 用户画像 ============ */
+OPTIONS['pt-spec'] = function () {
+  const d = DATA.portrait.spec_type;
+  return {
+    color: ['#6d5ef7', '#a855f7', '#38bdf8'],
+    tooltip: { trigger: 'item', formatter: p => p.name + '：' + p.value + ' 条（' + p.percent + '%）' },
+    legend: { bottom: 0, textStyle: { fontSize: 11 } },
+    series: [{
+      type: 'pie', radius: ['40%', '66%'], center: ['50%', '44%'],
+      itemStyle: { borderRadius: 6, borderColor: '#fff', borderWidth: 2 },
+      label: { formatter: '{b}\n{d}%', fontSize: 11 }, data: d
+    }]
+  };
+};
+OPTIONS['pt-scene'] = function () {
+  const d = DATA.portrait.scene.slice().reverse();
+  return {
+    tooltip: { trigger: 'axis', formatter: p => p[0].name + '：' + p[0].value + ' 条' },
+    grid: { left: 80, right: 30, top: 10, bottom: 24 },
+    xAxis: { type: 'value', axisLabel: { fontSize: 10 } },
+    yAxis: { type: 'category', data: d.map(x => x.name), axisLabel: { fontSize: 12 } },
+    series: [{
+      type: 'bar', data: d.map(x => x.count), barWidth: '52%',
+      label: { show: true, position: 'right', fontSize: 11 },
+      itemStyle: { borderRadius: [0, 6, 6, 0], color: { type: 'linear', x: 0, y: 0, x2: 1, y2: 0,
+        colorStops: [{ offset: 0, color: '#6d5ef7' }, { offset: 1, color: '#38bdf8' }] } }
+    }]
+  };
+};
+OPTIONS['pt-focus'] = function () {
+  const d = DATA.portrait.focus;
+  return {
+    color: ['#6d5ef7', '#a855f7', '#38bdf8', '#22c55e'],
+    tooltip: { trigger: 'item', formatter: p => p.name + '：' + p.value + ' 条（' + p.percent + '%）' },
+    legend: { bottom: 0, textStyle: { fontSize: 11 } },
+    series: [{
+      type: 'pie', radius: ['38%', '64%'], center: ['50%', '44%'],
+      itemStyle: { borderRadius: 6, borderColor: '#fff', borderWidth: 2 },
+      label: { formatter: '{b}\n{d}%', fontSize: 10.5 },
+      // 注意：饼图 data 需要 {name, value}，portrait.focus 字段是 count，需转换
+      data: d.map(x => ({ name: x.name, value: x.count }))
+    }]
+  };
+};
+
+/* ---------- 表格渲染 ---------- */
+function renderGoodTable() {
+  const rows = DATA.good_themes.map(t => `
+    <tr><td><b>${t.theme}</b></td><td>${t.count} 条</td><td>${t.rate}%</td>
+    <td class="sample">${esc(trunc(t.samples[0] || '—', 60))}</td></tr>`).join('');
+  $('sn-good-table').innerHTML = `<table class="ov-table">
+    <tr><th>好评点</th><th>命中数</th><th>命中率</th><th>代表评论</th></tr>${rows}</table>`;
+}
+function renderBadTable() {
+  const list = (DATA.bad_reasons || []).filter(t => t.count > 0);
+  if (!list.length) {
+    $('sn-bad-table').innerHTML = `<div class="review-item">✅ 本期无差评（中评 ${DATA.kpi.mid} 条，均未命中负面归因词典）</div>`;
+    return;
+  }
+  const rows = list.map(t => `
+    <tr><td><b>${t.reason}</b></td><td>${t.count} 条</td><td>${t.rate}%</td>
+    <td class="sample">${esc(trunc(t.samples[0] || '—', 60))}</td></tr>`).join('');
+  $('sn-bad-table').innerHTML = `<table class="ov-table">
+    <tr><th>差评点</th><th>命中数</th><th>占比</th><th>代表评论</th></tr>${rows}</table>`;
+}
+function renderSkuRateTable() {
+  const rows = DATA.sku_rate.map(s => `
+    <tr><td><b>${s.sku}</b></td><td>${s.total} 条</td>
+    <td>${s.real_rate}%</td><td>${s.bad_n > 0 ? '<span class="badge bad">' + s.bad_n + ' 条</span>' : '<span class="badge good">0</span>'}</td></tr>`).join('');
+  $('sku-rate-table').innerHTML = `<table class="ov-table">
+    <tr><th>规格</th><th>评论数</th><th>真实好评率</th><th>差评数</th></tr>${rows}</table>`;
+}
+function renderCooccur() {
+  const items = DATA.cooccur.length
+    ? DATA.cooccur.map(c => `<div class="review-item">⚡ <span class="badge info">${c.good}</span> 与 <span class="badge bad">${c.bad}</span> 同现 <b>${c.count}</b> 次 —— 体验中的"加分项 + 扣分项"组合</div>`).join('')
+    : '<div class="empty-hint">负面评论中暂无明显矛盾组合</div>';
+  $('sn-cooccur').innerHTML = `<div style="display:flex;flex-direction:column;gap:8px">${items}</div>`;
+}
+function renderSceneSamples() {
+  const cards = DATA.portrait.scene.map(s => `
+    <div class="review-item"><div class="meta"><span class="badge info">${s.name}</span> 共 ${s.count} 条</div>
+    ${esc(trunc(s.samples[0] || '—', 70))}</div>`).join('');
+  $('pt-scene-samples').innerHTML = `<div class="review-list">${cards}</div>`;
+}
+function renderRepSamples() {
+  const items = DATA.repurchase.samples.map(t => `<div class="review-item">🔁 ${esc(trunc(t, 70))}</div>`).join('');
+  $('pt-rep-samples').innerHTML = `<div class="review-list">${items}</div>`;
+}
+
+/* ---------- 洞察文本（全部由数据动态计算，禁止写死上品数字） ---------- */
+function renderInsights() {
+  const k = DATA.kpi, P = DATA.portrait;
+  const pct = (v, base) => Math.round(v / Math.max(base || 1, 1) * 100);
+  const gt = (DATA.good_themes && DATA.good_themes[0]) || { theme: '—', count: 0 };
+  const br = (DATA.bad_reasons && DATA.bad_reasons.filter(x => x.count > 0)[0]) || null;
+  // 规格对比只取样本 ≥30 的档位，避免"2 条评论 100%"产生误导结论
+  const rated = (DATA.sku_rate || []).filter(s => s.total >= 30);
+  const pool = rated.length ? rated : (DATA.sku_rate || []);
+  const best = pool.slice().sort((a, b) => b.real_rate - a.real_rate)[0] || null;
+  const worst = pool.slice().sort((a, b) => a.real_rate - b.real_rate)[0] || best;
+  const sceneTop = (P.scene && P.scene[0]) || { name: '—', count: 0 };
+  const focusTop = (P.focus && P.focus[0]) || { name: '—', count: 0 };
+  const badLine = br
+    ? `需警惕：中差评合计 ${k.mid + k.bad} 条，首要问题是「<strong>${br.reason}</strong>」（${br.count} 条）`
+    : `中差评合计 ${k.mid + k.bad} 条（<strong>无差评</strong>）——口碑无明显短板，运营重心可放在放量与复购`;
+  const specLine = best && worst && best.sku !== worst.sku
+    ? `规格维度：<strong>${best.sku}</strong> 好评率最高（${best.real_rate}%），<strong>${worst.sku}</strong> 相对最低（${worst.real_rate}%，差评 ${worst.bad_n} 条）`
+    : (best ? `规格维度：<strong>${best.sku}</strong> 好评率 ${best.real_rate}%（其余规格样本 <30 条，不参与对比）`
+            : '规格维度：样本不足，暂不做规格对比');
+  $('ov-insights').innerHTML = `<strong>核心结论：</strong>
+   ① 口碑水位：真实好评率 <strong>${k.real_good_rate}%</strong>（${k.good} 条真实好评 / ${k.real_total} 条有内容评论，另有 ${k.template} 条平台模板好评）；
+   ② 好评由「<strong>${gt.theme}</strong>」驱动（命中 ${gt.count} 条，占真实评论 ${pct(gt.count, k.real_total)}%），卖点排序即优先级；
+   ③ ${badLine}；
+   ④ ${specLine}；
+   ⑤ 典型购买动机是「<strong>${sceneTop.name}</strong>」（${sceneTop.count} 条提及，占真实评论 ${pct(sceneTop.count, k.real_total)}%）。`;
+
+  const ms = DATA.monthly || [];
+  const peak = ms.slice().sort((a, b) => b.count - a.count)[0] || { month: '—', count: 0 };
+  const wd = (DATA.weekday || []).slice().sort((a, b) => b.value - a.value)[0] || { name: '—', value: 0 };
+  const badMonths = ms.filter(m => m.bad > 0).map(m => m.month);
+  const rates = ms.filter(m => m.count >= 10).map(m => m.real_rate);
+  const avgRate = rates.length ? (rates.reduce((s, x) => s + x, 0) / rates.length).toFixed(1) : k.real_good_rate;
+  const last = ms.length ? ms[ms.length - 1] : { month: '—', real_rate: '—' };
+  $('tm-insights').innerHTML = `<strong>时间维度洞察：</strong>
+   ① 评论量峰值在 <strong>${peak.month}</strong>（${peak.count} 条），当前数据覆盖 ${ms.length} 个月（${ms.length ? ms[0].month : '—'} ~ ${last.month}）；
+   ② 真实好评率均值 <strong>${avgRate}%</strong>，最新月 ${last.month} 为 ${last.real_rate}%，未见口碑恶化拐点；
+   ③ 有差评的月份：<strong>${badMonths.length ? badMonths.join('、') : '无'}</strong>——零星且不连续即属个案，连续两月上升才需排查批次/物流；
+   ④ 评价最活跃的是 <strong>${wd.name}</strong>（${wd.value} 条），与"收货即评"的消费习惯吻合。`;
+
+  const sd = DATA.sku_dist || [];
+  const top1 = sd[0] || { name: '—', value: 0 };
+  $('pt-insights').innerHTML = `<strong>用户画像总结：</strong>
+   ① 规格偏好：<strong>${top1.name}</strong> 占比最高（${pct(top1.value, k.total)}%）${sd[1] ? `，其次 ${sd[1].name}（${pct(sd[1].value, k.total)}%）` : ''}；
+   ② 购买场景：<strong>${sceneTop.name}</strong> 是最大动机（${sceneTop.count} 条提及，占真实评论 ${pct(sceneTop.count, k.real_total)}%）；
+   ③ 关注点：<strong>${focusTop.name}</strong> 为主（${focusTop.count} 条）${(P.focus && P.focus[1]) ? `，${P.focus[1].name}次之` : ''}——详情页与投放素材应按此排序；
+   ④ 复购信号 ${k.repurchase} 条（占真实评论 ${pct(k.repurchase, k.real_total)}%），可作为会员/周期购的运营抓手。`;
+}
+
+/* ---------- KPI 填充 ---------- */
+function fillKpi() {
+  const k = DATA.kpi;
+  $('kpi-total').textContent = k.total;
+  $('kpi-good-rate').textContent = k.real_good_rate;
+  $('kpi-tpl').textContent = k.template;
+  $('kpi-tpl-rate').textContent = k.template_rate + '%';
+  $('kpi-mid').textContent = k.mid;
+  $('kpi-bad').textContent = k.bad;
+  $('kpi-rep').textContent = k.repurchase;
+  $('sku-k-spec').textContent = DATA.sku_dist.length;
+  $('sku-k-top').textContent = DATA.sku_dist[0].name;
+  const best = DATA.sku_rate.slice().sort((a, b) => b.real_rate - a.real_rate)[0];
+  const worst = DATA.sku_rate.slice().sort((a, b) => a.real_rate - b.real_rate)[0];
+  $('sku-k-best').textContent = best.sku + '（' + best.real_rate + '%）';
+  $('sku-k-worst').textContent = worst.sku + '（差评 ' + worst.bad_n + ' 条）';
+}
+
+/* ---------- 启动 ---------- */
+fillKpi();
+renderGoodTable(); renderBadTable(); renderSkuRateTable(); renderCooccur();
+renderSceneSamples(); renderRepSamples(); renderInsights();
+// 首次渲染当前页（总览）图表
+document.querySelectorAll('#page-overview [data-chart]').forEach(c => renderChart(c.id, OPTIONS[c.id]()));
+</script>
+</body>
+</html>
